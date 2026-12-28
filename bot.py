@@ -1,87 +1,122 @@
 import time
 import requests
+import telebot
+from telebot import types
 from tradingview_ta import TA_Handler, Interval
 
-def get_signal_with_percentage(symbol_pair, timeframe="5m"):
-    clean_symbol = symbol_pair.replace("/", "")   # BTCUSDT
-    dash_symbol = symbol_pair.replace("/", "-")    # BTC-USDT
-    
-    # Таймфреймни танлаш
-    tf_map = {
-        "1m": Interval.INTERVAL_1_MINUTE,
-        "5m": Interval.INTERVAL_5_MINUTES,
-        "15m": Interval.INTERVAL_15_MINUTES,
-        "1h": Interval.INTERVAL_1_HOUR
-    }
-    selected_tf = tf_map.get(timeframe, Interval.INTERVAL_5_MINUTES)
+# БУ ЕРГА ЎЗ БОТИНГИЗ ТОКЕНИНИ ЁЗИНГ:
+BOT_TOKEN = "СИЗНИНГ_БОТ_ТОКЕНИНГИЗ"
 
-    # 1-ДАРАЖА: TradingView (26 та индикатор бўйича фоиз ҳисоблаш)
+bot = telebot.TeleBot(BOT_TOKEN)
+
+COINS = {
+    "🥇 Gold (PAXG/USDT)": "PAXG/USDT",
+    "₿ Bitcoin (BTC/USDT)": "BTC/USDT",
+    "💎 Ethereum (ETH/USDT)": "ETH/USDT",
+    "☀️ Solana (SOL/USDT)": "SOL/USDT",
+    "🟡 BNB (BNB/USDT)": "BNB/USDT",
+    "💧 Ripple (XRP/USDT)": "XRP/USDT",
+    "🐕 Dogecoin (DOGE/USDT)": "DOGE/USDT",
+    "✈️ Toncoin (TON/USDT)": "TON/USDT",
+    "⚡ Avalanche (AVAX/USDT)": "AVAX/USDT",
+    "🔗 Chainlink (LINK/USDT)": "LINK/USDT"
+}
+
+def main_menu():
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    buttons = [types.KeyboardButton(name) for name in COINS.keys()]
+    markup.add(*buttons)
+    return markup
+
+def analyze_coin(symbol_pair):
+    clean_symbol = symbol_pair.replace("/", "")
+    dash_symbol = symbol_pair.replace("/", "-")
+
+    # 1-ДАРАЖА: TradingView
     try:
         handler = TA_Handler(
             symbol=clean_symbol,
             screener="crypto",
             exchange="BINANCE",
-            interval=selected_tf
+            interval=Interval.INTERVAL_5_MINUTES
         )
         analysis = handler.get_analysis()
         summary = analysis.summary
-        
-        buy_count = summary.get("BUY", 0)
-        sell_count = summary.get("SELL", 0)
-        neutral_count = summary.get("NEUTRAL", 0)
-        total_indicators = buy_count + sell_count + neutral_count
-        
-        # Сигнал йўналиши ва фоизини ҳисоблаш
-        if buy_count > sell_count:
+
+        buy = summary.get("BUY", 0)
+        sell = summary.get("SELL", 0)
+        neutral = summary.get("NEUTRAL", 0)
+        total = buy + sell + neutral or 1
+
+        if buy > sell:
             direction = "🟢 BUY (ЮҚОРИГА)"
-            strength = round((buy_count / total_indicators) * 100)
-        elif sell_count > buy_count:
+            strength = round((buy / total) * 100)
+        elif sell > buy:
             direction = "🔴 SELL (ПАСТГА)"
-            strength = round((sell_count / total_indicators) * 100)
+            strength = round((sell / total) * 100)
         else:
             direction = "⚪ NEUTRAL (КУТИШ)"
-            strength = round((neutral_count / total_indicators) * 100)
+            strength = round((neutral / total) * 100)
 
-        # Визуал фоиз шкаласи (масалан: 🟩🟩🟩🟩⬜)
-        filled_blocks = round(strength / 10)
-        bar = "🟩" * filled_blocks + "⬜" * (10 - filled_blocks)
-        tv_price = analysis.indicators.get("close")
+        blocks = round(strength / 10)
+        bar = "🟩" * blocks + "⬜" * (10 - blocks)
+        tv_price = f"${analysis.indicators.get('close')}"
+    except Exception:
+        direction = "⚠️ Маълумот олишда хатолик"
+        strength = 0
+        bar = "⬜" * 10
+        buy = sell = neutral = 0
+        tv_price = "—"
 
-    except Exception as e:
-        return f"❌ {symbol_pair} бўйича TradingView таҳлилида хатолик: {e}"
-
-    # 2-ДАРАЖА: KuCoin (Жонли нархни текшириш)
+    # 2-ДАРАЖА: KuCoin
     kc_price = "—"
     try:
-        kc_res = requests.get(f"https://kucoin.com{dash_symbol}", timeout=4).json()
-        if kc_res.get("code") == "200000" and kc_res.get("data"):
-            kc_price = f"${kc_res['data']['price']}"
+        res = requests.get(f"https://kucoin.com{dash_symbol}", timeout=4).json()
+        if res.get("code") == "200000" and res.get("data"):
+            kc_price = f"${res['data']['price']}"
     except Exception:
         pass
 
-    # 3-ДАРАЖА: OKX (Жонли нархни текшириш)
+    # 3-ДАРАЖА: OKX
     okx_price = "—"
     try:
-        okx_res = requests.get(f"https://okx.com{dash_symbol}", timeout=4).json()
-        if okx_res.get("code") == "0" and okx_res.get("data"):
-            okx_price = f"${okx_res['data'][0]['last']}"
+        res = requests.get(f"https://okx.com{dash_symbol}", timeout=4).json()
+        if res.get("code") == "0" and res.get("data"):
+            okx_price = f"${res['data'][0]['last']}"
     except Exception:
         pass
 
-    # Натижа матни
-    report = (
-        f"📊 *{symbol_pair}* ({timeframe})\n"
+    return (
+        f"📊 *{symbol_pair}* (5m таҳлил)\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"🎯 Сигнал: *{direction}*\n"
         f"⚡ Сигнал кучи: *{strength}%*\n"
         f"{bar}\n\n"
-        f"📈 Индикаторлар (TradingView):\n"
-        f"• Сотиб олиш (Buy): `{buy_count}`\n"
-        f"• Сотиш (Sell): `{sell_count}`\n"
-        f"• Нейтрал: `{neutral_count}`\n\n"
+        f"📈 *TradingView (26 индикатор):*\n"
+        f"• Buy: `{buy}` | Sell: `{sell}` | Neutral: `{neutral}`\n\n"
         f"💰 *Биржа нархлари:*\n"
-        f"1️⃣ TradingView: `${tv_price}`\n"
+        f"1️⃣ TradingView: `{tv_price}`\n"
         f"2️⃣ KuCoin: `{kc_price}`\n"
         f"3️⃣ OKX: `{okx_price}`"
     )
-    return report
+
+@bot.message_handler(commands=["start"])
+def send_welcome(message):
+    bot.send_message(
+        message.chat.id,
+        "⚡ *TradingView + KuCoin + OKX* жонли фоизли таҳлил ботига хуш келибсиз!\nАктивни танланг:",
+        parse_mode="Markdown",
+        reply_markup=main_menu()
+    )
+
+@bot.message_handler(func=lambda message: message.text in COINS)
+def handle_coin(message):
+    symbol_pair = COINS[message.text]
+    msg = bot.send_message(message.chat.id, f"⏳ *{symbol_pair}* — TradingView таҳлил қилинмоқда (1/3)...", parse_mode="Markdown")
+    time.sleep(0.5)
+    bot.edit_message_text(f"⏳ *{symbol_pair}* — KuCoin ва OKX текширилмоқда (2/3)...", message.chat.id, msg.message_id, parse_mode="Markdown")
+    
+    report = analyze_coin(symbol_pair)
+    bot.edit_message_text(report, message.chat.id, msg.message_id, parse_mode="Markdown")
+
+bot.infinity_polling()
