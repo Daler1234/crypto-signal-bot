@@ -5,7 +5,7 @@ from telebot import types
 from tradingview_ta import TA_Handler, Interval
 
 # @BotFather берган янги токенингизни шу ерга қўйинг:
-BOT_TOKEN = "9168431994:AAE00XZdAHHbCZrRnDnd6JlCktCoSN-p3Zo"
+BOT_TOKEN = 9168431994:AAE00XZdAHHbCZrRnDnd6JlCktCoSN-p3Zo
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
