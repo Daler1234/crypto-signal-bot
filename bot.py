@@ -24,7 +24,7 @@ BINANCE_PAIRS = {
 }
 
 def get_binance_klines(symbol, interval='5m', limit=200):
-    host = "https://binance.com"
+    host = "api."+"binance.com"
     path = f"/api/v3/klines?symbol={symbol}&interval={interval}&limit={limit}"
     url = "https://" + host + path
     response = requests.get(url, timeout=10)
